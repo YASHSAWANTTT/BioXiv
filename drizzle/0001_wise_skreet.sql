@@ -1,0 +1,2 @@
+ALTER TABLE "papers" ADD COLUMN "search_vector" "tsvector" GENERATED ALWAYS AS (setweight(to_tsvector('english', coalesce(title, '')), 'A') || setweight(to_tsvector('english', coalesce(abstract, '')), 'B') || setweight(to_tsvector('english', left(coalesce(full_text, ''), 600000)), 'C')) STORED;--> statement-breakpoint
+CREATE INDEX "papers_search_idx" ON "papers" USING gin ("search_vector");

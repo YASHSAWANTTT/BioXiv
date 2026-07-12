@@ -1,0 +1,8 @@
+{
+  "crons": [
+    {
+      "path": "/api/ingest?days=2&limit=25",
+      "schedule": "0 6 * * *"
+    }
+  ]
+}
