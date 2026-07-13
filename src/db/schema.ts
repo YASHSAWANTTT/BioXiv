@@ -46,7 +46,7 @@ export const papers = pgTable(
     voteScore: integer("vote_score").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     searchVector: tsvector("search_vector").generatedAlwaysAs(
-      sql`setweight(to_tsvector('english', coalesce(title, '')), 'A') || setweight(to_tsvector('english', coalesce(abstract, '')), 'B') || setweight(to_tsvector('english', left(coalesce(full_text, ''), 600000)), 'C')`
+      sql`setweight(to_tsvector('english', coalesce(title, '')), 'A') || setweight(to_tsvector('simple', coalesce(regexp_replace(authors::text, '["\[\]]', '', 'g'), '')), 'A') || setweight(to_tsvector('english', coalesce(abstract, '')), 'B') || setweight(to_tsvector('english', left(coalesce(full_text, ''), 600000)), 'C')`
     ),
   },
   (t) => [

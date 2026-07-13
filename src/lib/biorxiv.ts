@@ -10,7 +10,7 @@ export type BiorxivServer = "biorxiv" | "medrxiv";
 export interface BiorxivRecord {
   doi: string;
   title: string;
-  authors: string; // "Last, F.; Last2, F2."
+  authors: string; // API returns "Last, F.; …" — we upgrade to full names via Crossref
   author_corresponding: string;
   author_corresponding_institution: string;
   date: string; // YYYY-MM-DD
@@ -102,6 +102,44 @@ export async function fetchPreprints(opts: {
   }
 
   return Array.from(byDoi.values()).slice(0, limit);
+}
+
+/**
+ * Look up a single preprint by DOI. Tries bioRxiv first, then medRxiv.
+ * Returns the highest version when multiple exist.
+ */
+export async function fetchPreprintByDoi(
+  doi: string
+): Promise<BiorxivRecord | null> {
+  const clean = doi.replace(/^https?:\/\/doi\.org\//i, "").trim();
+  if (!clean) return null;
+
+  for (const server of ["biorxiv", "medrxiv"] as BiorxivServer[]) {
+    // DOI contains a slash; leave it unencoded so the API path matches
+    // https://api.biorxiv.org/details/{server}/{doi}
+    const url = `${BASE}/${server}/${clean}`;
+    try {
+      const res = await fetch(url, {
+        headers: { Accept: "application/json" },
+        cache: "no-store",
+      });
+      if (!res.ok) continue;
+      const page = (await res.json()) as DetailsResponse;
+      const status = page.messages?.[0]?.status;
+      if (status && status !== "ok") continue;
+      const records = page.collection ?? [];
+      if (records.length === 0) continue;
+
+      let best = records[0]!;
+      for (const rec of records.slice(1)) {
+        if (Number(rec.version) >= Number(best.version)) best = rec;
+      }
+      return best;
+    } catch {
+      // try next server
+    }
+  }
+  return null;
 }
 
 /** Format a Date as YYYY-MM-DD (UTC). */

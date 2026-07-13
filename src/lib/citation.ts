@@ -2,9 +2,8 @@
  * Citation formatting. Pure and dependency-free so it can run on the server or
  * in a client component (the copy button computes formats on the fly).
  *
- * Author data from bioRxiv/medRxiv comes as "Family, I. I." (initials only), so
- * every style below is built from family name + initials — we never invent full
- * given names we don't have.
+ * Author data may be full display names ("John W. Terbot II") from Crossref, or
+ * the older abbreviated bioRxiv API form ("Terbot, J. W.").
  */
 
 export type CitationFormat =
@@ -35,7 +34,8 @@ export function isCitationFormat(v: unknown): v is CitationFormat {
 
 export interface CitationPaper {
   title: string;
-  authors: string[]; // "Family, I. I."
+  /** Full display name or abbreviated "Family, I. I." */
+  authors: string[];
   year: number | null;
   server: string; // biorxiv | medrxiv
   doi: string;
@@ -44,13 +44,36 @@ export interface CitationPaper {
 
 interface Name {
   family: string;
-  /** Initials as given by the source, e.g. "C." or "F. M." */
+  /** Given names / initials as available, e.g. "John W." or "J. W." */
   given: string;
 }
 
+const SUFFIXES = new Set(["jr", "jr.", "sr", "sr.", "ii", "iii", "iv", "v"]);
+
 function parseName(raw: string): Name {
-  const [family, given = ""] = raw.split(",").map((s) => s.trim());
-  return { family: family || raw.trim(), given };
+  const trimmed = raw.trim();
+  if (!trimmed) return { family: "", given: "" };
+
+  // Abbreviated bioRxiv API form: "Family, I. I."
+  if (trimmed.includes(",")) {
+    const [family, given = ""] = trimmed.split(",").map((s) => s.trim());
+    return { family: family || trimmed, given };
+  }
+
+  // Full display form: "John W. Terbot II"
+  const parts = trimmed.split(/\s+/);
+  if (parts.length === 1) return { family: parts[0]!, given: "" };
+
+  let suffix = "";
+  if (parts.length >= 2 && SUFFIXES.has(parts[parts.length - 1]!.toLowerCase())) {
+    suffix = parts.pop()!;
+  }
+  const family = parts.pop()!;
+  const given = parts.join(" ");
+  return {
+    family: suffix ? `${family} ${suffix}` : family,
+    given,
+  };
 }
 
 /** Initials with no spaces/periods, e.g. "F. M." -> "FM" (Vancouver style). */

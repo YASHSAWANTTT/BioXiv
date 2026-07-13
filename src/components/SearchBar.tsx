@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 
 // Example queries that type themselves out as an animated placeholder.
 const EXAMPLES = [
+  "Jeffrey Jensen",
   "CRISPR base editing in human cells",
   "single-cell RNA sequencing of tumors",
   "salt stress tolerance in rice",
@@ -64,7 +65,7 @@ export function SearchBar() {
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         aria-label="Search every paper"
-        placeholder={focused ? "Search anything across every paper…" : ""}
+        placeholder={focused ? "Search titles, authors, abstracts…" : ""}
         className="w-full rounded-full border border-hairline bg-surface py-3.5 pl-12 pr-4 text-[16px] text-foreground outline-none transition placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/25"
       />
 

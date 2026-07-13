@@ -13,7 +13,7 @@ import { saveCitationFormat } from "@/lib/actions";
 const SAMPLE: CitationPaper = {
   title:
     "CRISPR-Cas9 base editing corrects a pathogenic variant in human cells",
-  authors: ["Doe, J. A.", "Smith, R.", "Patel, K. M."],
+  authors: ["Jane A. Doe", "Robert Smith", "Kiran M. Patel"],
   year: 2026,
   server: "biorxiv",
   doi: "10.64898/2026.01.15.000000",

@@ -6,7 +6,7 @@ import {
   paperTags,
   enrichmentJobs,
 } from "@/db/schema";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, lt, or, sql } from "drizzle-orm";
 import { extractPdfText } from "@/lib/pdf";
 import { summarizePaper } from "@/lib/router";
 import { normalizeTopics } from "@/lib/taxonomy";
@@ -106,7 +106,20 @@ export async function enqueueJob(
   };
 }
 
+/**
+ * How long a job may sit "running" before it's assumed abandoned (crashed
+ * worker / timed-out lambda) and may be re-claimed. Must exceed the slowest
+ * legitimate generation.
+ */
+const STALE_LOCK_MS = 3 * 60_000;
+
+/**
+ * Atomically take ownership of a job. Wins only if the job is `queued`, or is
+ * `running` but its lock is stale. A job freshly claimed by a concurrent worker
+ * is NOT re-claimed, so exactly one worker generates per paper.
+ */
 async function claimJob(jobId: number): Promise<boolean> {
+  const staleBefore = new Date(Date.now() - STALE_LOCK_MS);
   const [claimed] = await db
     .update(enrichmentJobs)
     .set({
@@ -115,7 +128,16 @@ async function claimJob(jobId: number): Promise<boolean> {
       attempts: sql`${enrichmentJobs.attempts} + 1`,
     })
     .where(
-      and(eq(enrichmentJobs.id, jobId), eq(enrichmentJobs.status, "queued"))
+      and(
+        eq(enrichmentJobs.id, jobId),
+        or(
+          eq(enrichmentJobs.status, "queued"),
+          and(
+            eq(enrichmentJobs.status, "running"),
+            lt(enrichmentJobs.lockedAt, staleBefore)
+          )
+        )
+      )
     )
     .returning({ id: enrichmentJobs.id });
   return !!claimed;
@@ -141,12 +163,13 @@ export async function processJob(jobId: number): Promise<void> {
   if (!job) return;
 
   if (job.status === "done") return;
-  if (job.status === "queued") {
-    const ok = await claimJob(jobId);
-    if (!ok) return;
-  } else if (job.status !== "running") {
-    return;
-  }
+
+  // Only the worker that atomically wins the claim generates. Previously a job
+  // already `running` on another worker fell through here and produced a
+  // duplicate AI call — the cause of 2-3x summaries per paper. claimJob now
+  // gates every status: it wins only on `queued` or a stale `running` lock.
+  const ok = await claimJob(jobId);
+  if (!ok) return;
 
   const [paper] = await db
     .select()

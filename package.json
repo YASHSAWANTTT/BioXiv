@@ -12,6 +12,7 @@
     "db:push": "drizzle-kit push",
     "seed": "tsx src/scripts/seed.ts",
     "ingest": "tsx src/scripts/ingest.ts",
+    "fix-authors": "tsx src/scripts/fix-authors.ts",
     "remap-tags": "tsx src/scripts/remap-tags.ts"
   },
   "dependencies": {

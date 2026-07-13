@@ -46,18 +46,38 @@ export interface FeedResult {
 }
 
 /**
- * Turn raw user input into a prefix tsquery like `foo:* & bar:*` so partial
- * words match ("neuro" finds "neuronal"). Sanitized to alphanumerics so it can
- * never produce a to_tsquery syntax error. Returns "" when nothing usable.
+ * Turn raw user input into a prefix tsquery so partial words match
+ * ("neuro" finds "neuronal", "jens" finds "Jensen").
+ * 1–2 tokens (typical name queries) use OR so "Jeffrey Jensen" still hits
+ * papers that only list a matching surname.
+ * Longer queries use AND so topic searches stay precise.
  */
 function prefixTsQuery(q: string): string {
+  const tokens = searchTokens(q).map((t) => `${t}:*`);
+  if (tokens.length === 0) return "";
+  return tokens.length <= 2 ? tokens.join(" | ") : tokens.join(" & ");
+}
+
+/** Alphanumeric tokens of length >= 2, lowercased. */
+function searchTokens(q: string): string[] {
   return q
     .toLowerCase()
-    .split(/\s+/)
-    .map((t) => t.replace(/[^a-z0-9]+/g, ""))
-    .filter(Boolean)
-    .map((t) => `${t}:*`)
-    .join(" & ");
+    .split(/[^a-z0-9]+/)
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 2);
+}
+
+/**
+ * Substring fallback on author names only (case-insensitive).
+ * Titles/abstracts are already covered by FTS + prefix matching.
+ */
+function substringMatchExpr(q: string) {
+  const tokens = searchTokens(q);
+  if (tokens.length === 0) return null;
+  const parts = tokens.map(
+    (t) => sql`${papers.authors}::text ILIKE ${`%${t}%`}`
+  );
+  return sql`(${sql.join(parts, sql` OR `)})`;
 }
 
 export async function getFeed(filters: FeedFilters = {}): Promise<FeedResult> {
@@ -68,24 +88,28 @@ export async function getFeed(filters: FeedFilters = {}): Promise<FeedResult> {
   const q = filters.q?.trim();
   const searching = !!q;
 
-  // Two complementary queries: websearch_to_tsquery understands quotes/`-`/AND,
-  // while the prefix query catches partial words. A paper matches on either, and
-  // relevance is the best rank across both.
+  // websearch: phrase/`-`/AND semantics for topic queries.
+  // prefix: partial words; OR for short (name-like) queries, AND for longer topics.
+  // substring: ILIKE on authors as a final safety net.
   const webQ = q ? sql`websearch_to_tsquery('english', ${q})` : null;
   const pq = q ? prefixTsQuery(q) : "";
-  const preQ = pq ? sql`to_tsquery('english', ${pq})` : null;
+  // 'simple' so author surnames aren't stemmed; works on english lexemes too.
+  const preQ = pq ? sql`to_tsquery('simple', ${pq})` : null;
+  const subQ = q ? substringMatchExpr(q) : null;
+
+  const ftsParts = [];
+  if (webQ) ftsParts.push(sql`${papers.searchVector} @@ ${webQ}`);
+  if (preQ) ftsParts.push(sql`${papers.searchVector} @@ ${preQ}`);
+  if (subQ) ftsParts.push(subQ);
 
   const matchExpr =
-    webQ && preQ
-      ? sql`(${papers.searchVector} @@ ${webQ} OR ${papers.searchVector} @@ ${preQ})`
-      : webQ
-        ? sql`${papers.searchVector} @@ ${webQ}`
-        : null;
+    ftsParts.length > 0 ? sql`(${sql.join(ftsParts, sql` OR `)})` : null;
 
-  const rankExpr =
-    webQ && preQ
-      ? sql<number>`greatest(ts_rank_cd(${papers.searchVector}, ${webQ}), ts_rank_cd(${papers.searchVector}, ${preQ}))`
-      : sql<number>`ts_rank_cd(${papers.searchVector}, ${webQ})`;
+  const rankExpr = sql<number>`greatest(
+    ${webQ ? sql`ts_rank_cd(${papers.searchVector}, ${webQ})` : sql`0`},
+    ${preQ ? sql`ts_rank_cd(${papers.searchVector}, ${preQ})` : sql`0`},
+    ${subQ ? sql`CASE WHEN ${subQ} THEN 0.05 ELSE 0 END` : sql`0`}
+  )`;
 
   // Snippet from the body (falling back to abstract), matched terms wrapped in
   // sentinels. Body is capped so ts_headline stays cheap on huge papers.
