@@ -36,7 +36,19 @@ export default async function RootLayout({
   }
 
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        {/*
+         * Set the explicit theme before first paint to avoid a flash of the
+         * wrong palette. When the stored choice is "system" (or unset) we leave
+         * data-theme off so the prefers-color-scheme media query decides.
+         */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem('theme');if(t==='light'||t==='dark'){document.documentElement.setAttribute('data-theme',t);}}catch(e){}})();`,
+          }}
+        />
+      </head>
       <body>{body}</body>
     </html>
   );

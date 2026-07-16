@@ -19,8 +19,15 @@
   --accent-contrast: #ffffff;
 }
 
+/*
+ * Dark palette. Applied in two cases:
+ *  1. The OS is in dark mode AND the user hasn't explicitly chosen "light".
+ *  2. The user explicitly chose "dark" (data-theme="dark").
+ * An explicit choice lives in [data-theme] on <html>, set before paint by the
+ * inline script in layout.tsx (so there's no flash of the wrong theme).
+ */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --background: #000000;
     --surface: #1c1c1e;
     --surface-2: #2a2a2c;
@@ -30,6 +37,37 @@
     --accent: #2997ff; /* Sky Link Blue reads on dark */
     --accent-strong: #2997ff;
   }
+}
+
+:root[data-theme="dark"] {
+  --background: #000000;
+  --surface: #1c1c1e;
+  --surface-2: #2a2a2c;
+  --foreground: #f5f5f7;
+  --muted: #98989d;
+  --hairline: rgba(255, 255, 255, 0.12);
+  --accent: #2997ff; /* Sky Link Blue reads on dark */
+  --accent-strong: #2997ff;
+}
+
+/* Explicit light choice overrides the OS dark preference above. The light
+ * values already live in :root, so this only needs to exist as a selector —
+ * the :not([data-theme="light"]) guard on the media query does the rest. */
+
+/* Give the browser's built-in UI (form controls, scrollbars) the right theme. */
+:root {
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
 }
 
 @theme inline {

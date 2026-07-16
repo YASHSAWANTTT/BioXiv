@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { clerkEnabled, getUserId } from "@/lib/auth";
 import { isAdmin } from "@/lib/admin";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 export async function Header() {
   const userId = clerkEnabled ? await getUserId() : null;
@@ -33,6 +34,7 @@ export async function Header() {
               Admin
             </Link>
           )}
+          <ThemeToggle />
           <AuthArea />
         </nav>
       </div>
